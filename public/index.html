@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>纳米流体导热增强模拟</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: #fff; min-height: 100vh; }
+    .container { display: flex; height: 100vh; }
+    .sidebar { width: 380px; background: rgba(255,255,255,0.05); padding: 20px; overflow-y: auto; border-right: 1px solid rgba(255,255,255,0.1); }
+    .main { flex: 1; display: flex; flex-direction: column; }
+    .canvas-container { flex: 1; position: relative; }
+    canvas { display: block; width: 100%; height: 100%; }
+    h1 { font-size: 22px; margin-bottom: 20px; color: #4fc3f7; text-align: center; }
+    h2 { font-size: 16px; margin: 20px 0 10px; color: #81d4fa; border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 5px; }
+    .control-group { margin-bottom: 15px; }
+    label { display: block; margin-bottom: 5px; font-size: 14px; color: #b0bec5; }
+    input[type="range"] { width: 100%; height: 6px; -webkit-appearance: none; background: rgba(255,255,255,0.1); border-radius: 3px; outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; background: #4fc3f7; border-radius: 50%; cursor: pointer; }
+    select, button { width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 14px; }
+    select { background: rgba(255,255,255,0.1); color: #fff; }
+    select option { background: #1a1a2e; }
+    button { background: linear-gradient(135deg, #4fc3f7, #29b6f6); color: #1a1a2e; font-weight: bold; cursor: pointer; transition: transform 0.2s; margin-top: 10px; }
+    button:hover { transform: translateY(-2px); }
+    button.secondary { background: rgba(255,255,255,0.1); color: #4fc3f7; border: 1px solid #4fc3f7; }
+    .value-display { display: flex; justify-content: space-between; font-size: 14px; margin-top: 5px; }
+    .value-display span:last-child { color: #4fc3f7; font-weight: bold; }
+    .result-card { background: rgba(255,255,255,0.08); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .result-card .label { font-size: 12px; color: #90a4ae; }
+    .result-card .value { font-size: 20px; font-weight: bold; color: #4fc3f7; }
+    .result-card .unit { font-size: 12px; color: #78909c; margin-left: 5px; }
+    .enhancement-positive { color: #66bb6a !important; }
+    .snapshots-list { max-height: 200px; overflow-y: auto; }
+    .snapshot-item { background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; margin-bottom: 5px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .snapshot-item:hover { background: rgba(255,255,255,0.1); }
+    .snapshot-item .delete { color: #ef5350; cursor: pointer; }
+    .legend { position: absolute; bottom: 20px; left: 20px; background: rgba(0,0,0,0.7); padding: 15px; border-radius: 8px; font-size: 12px; }
+    .legend-item { display: flex; align-items: center; margin: 5px 0; }
+    .legend-color { width: 20px; height: 20px; margin-right: 10px; border-radius: 3px; }
+    .header { background: rgba(0,0,0,0.3); padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; }
+    .header h2 { border: none; margin: 0; color: #4fc3f7; }
+    .toggle-btns { display: flex; gap: 10px; }
+    .toggle-btn { padding: 8px 16px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; width: auto; }
+    .toggle-btn.active { background: #4fc3f7; color: #1a1a2e; border-color: #4fc3f7; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="sidebar">
+      <h1>🔬 纳米流体导热增强模拟</h1>
+      
+      <h2>📊 模拟参数</h2>
+      
+      <div class="control-group">
+        <label>颗粒体积分数 (φ)</label>
+        <input type="range" id="volumeFraction" min="0" max="20" step="0.5" value="3">
+        <div class="value-display">
+          <span>当前值</span>
+          <span id="volumeFractionValue">3.0%</span>
+        </div>
+      </div>
+      
+      <div class="control-group">
+        <label>颗粒形状</label>
+        <select id="particleShape">
+          <option value="sphere">球形 (Sphere)</option>
+          <option value="cylinder">圆柱形 (Cylinder)</option>
+          <option value="rod">棒状 (Rod)</option>
+          <option value="platelet">片状 (Platelet)</option>
+        </select>
+      </div>
+      
+      <div class="control-group">
+        <label>颗粒材料</label>
+        <select id="particleMaterial">
+          <option value="Al2O3">Al₂O₃ (氧化铝)</option>
+          <option value="CuO">CuO (氧化铜)</option>
+          <option value="Cu">Cu (铜)</option>
+          <option value="SiO2">SiO₂ (二氧化硅)</option>
+          <option value="TiO2">TiO₂ (二氧化钛)</option>
+          <option value="Ag">Ag (银)</option>
+        </select>
+      </div>
+      
+      <div class="control-group">
+        <label>基液类型</label>
+        <select id="baseFluid">
+          <option value="water">水 (Water)</option>
+          <option value="ethylene_glycol">乙二醇 (Ethylene Glycol)</option>
+          <option value="engine_oil">机油 (Engine Oil)</option>
+        </select>
+      </div>
+      
+      <div class="control-group">
+        <label>温度 (K)</label>
+        <input type="range" id="temperature" min="273" max="373" step="1" value="298">
+        <div class="value-display">
+          <span>当前值</span>
+          <span id="temperatureValue">298 K</span>
+        </div>
+      </div>
+      
+      <div class="control-group">
+        <label>颗粒粒径 (nm)</label>
+        <input type="range" id="particleSize" min="10" max="100" step="5" value="20">
+        <div class="value-display">
+          <span>当前值</span>
+          <span id="particleSizeValue">20 nm</span>
+        </div>
+      </div>
+      
+      <h2>📈 计算结果</h2>
+      
+      <div class="result-card">
+        <div class="label">有效导热系数</div>
+        <div><span class="value" id="thermalConductivity">0.613</span><span class="unit">W/m·K</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">导热增强率</div>
+        <div><span class="value enhancement-positive" id="thermalEnhancement">0.00</span><span class="unit">%</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">有效黏度</div>
+        <div><span class="value" id="viscosity">0.001</span><span class="unit">Pa·s</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">普朗特数 (Pr)</div>
+        <div><span class="value" id="prandtlNumber">6.83</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">基液导热系数</div>
+        <div><span class="value" id="baseConductivity">0.6130</span><span class="unit">W/m·K</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">形状因子 (n)</div>
+        <div><span class="value" id="shapeFactor">3.00</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">团聚状态</div>
+        <div><span class="value" id="agglomerationStatus" style="color: #4caf50;">分散状态</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">团聚程度</div>
+        <div><span class="value" id="agglomerationDegree">0.0</span><span class="unit">%</span></div>
+      </div>
+      
+      <h2>🧬 统一导热框架分解</h2>
+      
+      <div class="result-card">
+        <div class="label">EMT贡献 (有效介质)</div>
+        <div><span class="value" id="emtConductivity">0.650</span><span class="unit">W/m·K</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">布朗运动贡献</div>
+        <div><span class="value" id="brownianConductivity">0.005</span><span class="unit">W/m·K</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">分形团聚贡献</div>
+        <div><span class="value" id="fractalConductivity">0.000</span><span class="unit">W/m·K</span></div>
+      </div>
+      
+      <h2>📐 微结构参数</h2>
+      
+      <div class="result-card">
+        <div class="label">分形维数 (Df)</div>
+        <div><span class="value" id="fractalDimension">1.80</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">纵横比 (AR)</div>
+        <div><span class="value" id="aspectRatio">1.00</span></div>
+      </div>
+      
+      <div class="result-card">
+        <div class="label">逾渗阈值</div>
+        <div><span class="value" id="percolationThreshold">5.0</span><span class="unit">%</span></div>
+      </div>
+      
+      <button id="saveSnapshot">💾 保存当前快照</button>
+      <button class="secondary" id="clearSnapshots">🗑️ 清空快照</button>
+      
+      <h2>📋 历史快照</h2>
+      <div class="snapshots-list" id="snapshotsList"></div>
+    </div>
+    
+    <div class="main">
+      <div class="header">
+        <h2>纳米流体可视化</h2>
+        <div class="toggle-btns">
+          <button class="toggle-btn active" id="toggleParticles">颗粒</button>
+          <button class="toggle-btn active" id="toggleHeatLines">热流线</button>
+          <button class="toggle-btn" id="toggleBrownian">布朗运动</button>
+        </div>
+      </div>
+      <div class="canvas-container">
+        <canvas id="simulationCanvas"></canvas>
+        <div class="legend">
+          <div class="legend-item">
+            <div class="legend-color" style="background: #4fc3f7;"></div>
+            <span>基液分子</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background: #ff7043;"></div>
+            <span>纳米颗粒</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background: linear-gradient(90deg, #ffeb3b, #f44336);"></div>
+            <span>热流线 (高温→低温)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script src="app.js"></script>
+</body>
+</html>
